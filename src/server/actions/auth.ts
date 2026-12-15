@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { prisma } from "@/lib/prisma";
 
 export async function login(formData: FormData) {
   const supabase = await createClient();
@@ -25,24 +26,33 @@ export async function login(formData: FormData) {
 export async function signup(formData: FormData) {
   const supabase = await createClient();
 
-  const data = {
-    email: formData.get("email") as string,
-    password: formData.get("password") as string,
+  const email = formData.get("email") as string;
+  const password = formData.get("password") as string;
+  const name = formData.get("name") as string;
+
+  const { data, error } = await supabase.auth.signUp({
+    email,
+    password,
     options: {
-      data: {
-        name: formData.get("name") as string,
-      },
+      data: { name },
     },
-  };
+  });
 
-  const { error } = await supabase.auth.signUp(data);
-
-  if (error) {
-    return { error: error.message };
+  if (data.user) {
+    try {
+      await prisma.user.create({
+        data: {
+          id: data.user.id,
+          email: data.user.email!,
+          name: name,
+        },
+      });
+    } catch (dbError) {
+      console.log("Usuário já existe no prisma ou error ao criar:", dbError);
+    }
   }
 
   revalidatePath("/", "layout");
-  // Após criar a conta, o Supabase já loga o usuário se a confirmação de email estiver desligada
   redirect("/dashboard");
 }
 
